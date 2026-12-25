@@ -100,7 +100,7 @@ function desenhar() {
   avisos.forEach((a, i) => pilula(`${a.nome} enviou ${a.presente} x${a.novos} (${a.novos * a.moedas})`, -140 + i * 40));
   const top = Object.values(doadores).sort((a, b) => b.moedas - a.moedas)[0];
   if (top) pilula(`🏆 ${top.nome}  ${top.moedas}`, 632);
-  pilula(total >= meta ? `🎉 META BATIDA! ${total} / ${meta}` : `🪙 ${total} / ${meta}`, 672, Math.min(1, total / meta));
+  pilula(total >= meta ? `🎉 META BATIDA! ${total} / ${meta}` : `🎁 ${total} / ${meta}`, 672, Math.min(1, total / meta));
 }
 
 let antes = 0, sobra = 0, solta = 0;
