@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Jarra TikTok</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+canvas{width:100%;height:100%;object-fit:contain;display:block}</style>
+<canvas width="1080" height="1920"></canvas>
+<script>
+const c = document.querySelector('canvas').getContext('2d');
+const D = 'M130 205L130 240C130 272 66 282 66 390L66 490C66 580 118 620 195 620L305 620C382 620 434 580 434 490L434 390C434 282 370 272 370 240L370 205';
+const vidro = new Path2D(D), svg = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+svg.setAttribute('d', D);
+const P = Array.from({length: 81}, (_, i) => svg.getPointAtLength(svg.getTotalLength() * i / 80));
+const AREA = 100000, RMAX = 100, TOPO = 189;   // AREA menor = jarra demora mais a encher
+let meta = 500, total, bolas, fila, avisos, doadores;
+function zerar() { total = 0; bolas = []; fila = []; avisos = []; doadores = {}; }
+zerar();
+
+const cache = {};
+function imagem(url) {
+  if (!url) return null;
+  if (!cache[url]) { cache[url] = new Image(); cache[url].referrerPolicy = 'no-referrer'; cache[url].src = url; }
+  return cache[url].complete && cache[url].naturalWidth ? cache[url] : null;
+}
+
+// A área de cada presente é proporcional às moedas em relação à meta
+function receber(e) {
+  const soma = e.novos * e.moedas;
+  total += soma;
+  const d = doadores[e.uid] ||= {moedas: 0};
+  d.nome = e.nome; d.moedas += soma;
+  const n = Math.min(e.novos, 30);
+  const partes = Math.ceil(soma / n * AREA / meta / (Math.PI * RMAX * RMAX));
+  const r = Math.max(9, Math.sqrt(soma / n / partes * AREA / meta / Math.PI));
+  for (let i = 0; i < n * partes; i++) fila.push({r, url: e.img, v: e.moedas});
+  if (Date.now() / 1000 - e.t < 6) avisos = [...avisos, {...e, ate: Date.now() + 5000}].slice(-3);
+}
+
+function fisica() {
+  for (const b of bolas) {
+    const vx = Math.max(-6, Math.min(6, (b.x - b.px) * .995));
+    const vy = Math.max(-6, Math.min(6, (b.y - b.py) * .995));
+    b.px = b.x; b.py = b.y; b.x += vx; b.y += vy + .075; b.a += vx / b.r;
+  }
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < bolas.length; i++) for (let j = i + 1; j < bolas.length; j++) {
+      const a = bolas[i], b = bolas[j], dx = b.x - a.x, dy = b.y - a.y, m = a.r + b.r;
+      const q = dx * dx + dy * dy;
+      if (q >= m * m || !q) continue;
+      const d = Math.sqrt(q), f = (m - d) / d * .8, pa = b.r * b.r / (a.r * a.r + b.r * b.r);
+      a.x -= dx * f * pa; a.y -= dy * f * pa; b.x += dx * f * (1 - pa); b.y += dy * f * (1 - pa);
+    }
+    for (const b of bolas) for (let i = 1; i < P.length; i++) {
+      const A = P[i - 1], B = P[i], sx = B.x - A.x, sy = B.y - A.y;
+      const t = Math.max(0, Math.min(1, ((b.x - A.x) * sx + (b.y - A.y) * sy) / (sx * sx + sy * sy)));
+      const dx = b.x - A.x - sx * t, dy = b.y - A.y - sy * t, d = Math.hypot(dx, dy), m = b.r + 6;
+      if (d < m && d) {
+        b.x += dx / d * (m - d); b.y += dy / d * (m - d);
+        b.px += (b.x - b.px) * .08; b.py += (b.y - b.py) * .08;   // atrito
+      }
+    }
+  }
+  bolas = bolas.filter(b => b.y < 800);
+}
+
+function traco(cor, larg, caminho) { c.strokeStyle = cor; c.lineWidth = larg; c.stroke(caminho); }
+function aro(ini) {
+  const p = new Path2D(); p.ellipse(250, 206, 130, 18, 0, ini, ini + Math.PI);
+  traco('#8fa3b8', 13, p); traco('#dce8f4', 8, p); traco('#fff', 2, p);
+}
+function pilula(texto, y, cheio) {
+  c.font = 'bold 17px Segoe UI, sans-serif';
+  const w = Math.min(460, c.measureText(texto).width + 36), x = 250 - w / 2;
+  c.save(); c.beginPath(); c.roundRect(x, y, w, 34, 17); c.fillStyle = 'rgba(20,20,20,.8)'; c.fill();
+  if (cheio !== undefined) { c.clip(); c.fillStyle = '#e8336d'; c.fillRect(x, y, w * cheio, 34); }
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(texto, 250, y + 18, w - 20);
+  c.restore();
+}
+
+function desenhar() {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 1080, 1920);
+  c.setTransform(2.16, 0, 0, 2.16, 0, TOPO * 2.16); c.lineCap = c.lineJoin = 'round';
+  const g = c.createLinearGradient(66, 0, 434, 0);
+  [[0, .3], [.2, .08], [.5, .03], [.8, .08], [1, .26]].forEach(([p, a]) => g.addColorStop(p, `rgba(190,225,255,${a})`));
+  c.fillStyle = g; c.fill(vidro); aro(Math.PI);
+  for (const b of bolas) {
+    c.save(); c.translate(b.x, b.y); c.rotate(b.a);
+    const img = imagem(b.url), s = b.r * 1.12;
+    if (img) c.drawImage(img, -s, -s, 2 * s, 2 * s);
+    else {
+      c.beginPath(); c.arc(0, 0, b.r, 0, 7); c.fillStyle = '#ff3b6b'; c.fill();
+      c.fillStyle = '#fff'; c.font = `bold ${b.r}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(b.v, 0, 0);
+    }
+    c.restore();
+  }
+  traco('rgba(150,175,200,.85)', 12, vidro); traco('#fff', 4, vidro); aro(0);
+  [['M90 370C82 430 84 505 108 552', 13], ['M154 260C128 278 100 292 91 335', 7], ['M412 385C418 420 418 455 412 490', 5]]
+    .forEach(([d, w]) => traco('rgba(255,255,255,.55)', w, new Path2D(d)));
+  avisos = avisos.filter(a => a.ate > Date.now());
+  avisos.forEach((a, i) => pilula(`${a.nome} enviou ${a.presente} x${a.novos} (${a.novos * a.moedas})`, -140 + i * 40));
+  const top = Object.values(doadores).sort((a, b) => b.moedas - a.moedas)[0];
+  if (top) pilula(`🏆 ${top.nome}  ${top.moedas}`, 632);
+  pilula(total >= meta ? `🎉 META BATIDA! ${total} / ${meta}` : `🪙 ${total} / ${meta}`, 672, Math.min(1, total / meta));
+}
+
+let antes = 0, sobra = 0, solta = 0;
+function quadro(agora) {
+  sobra = Math.min(sobra + agora - antes, 100); antes = agora;
+  for (; sobra >= 1000 / 120; sobra -= 1000 / 120) {
+    if (fila.length && ++solta % 10 === 0) {
+      const f = fila.shift(), x = 250 + (Math.random() * 2 - 1) * Math.max(0, 108 - f.r), y = -TOPO - f.r;
+      bolas.push({...f, x, y, px: x + Math.random() - .5, py: y - 2, a: 0});
+    }
+    fisica();
+  }
+  desenhar(); requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+let sessao, n = 0;
+// ?api=https://seu-endereco.ngrok-free.app quando a página está no GitHub Pages
+const API = (new URLSearchParams(location.search).get('api') || '').replace(/\/$/, '');
+const H = {'ngrok-skip-browser-warning': '1'};   // pula o aviso do ngrok nas consultas
+async function buscar() {
+  let espera = 1000;
+  try {
+    const d = await (await fetch(`${API}/eventos?desde=${n}&s=${sessao}`, {headers: H})).json();
+    meta = d.meta;
+    if (d.s !== sessao) { sessao = d.s; n = 0; zerar(); }
+    else { n += d.lista.length; d.lista.forEach(receber); }
+  } catch (e) { espera = 5000; }
+  setTimeout(buscar, espera);
+}
+buscar();
+
+if (location.search.includes('teste')) {
+  document.body.style.background = '#333';
+  addEventListener('keydown', e => {
+    const v = {'1': 1, '2': 10, '3': 100, ' ': [1, 5, 30, 99][Math.random() * 4 | 0]}[e.key];
+    if (v) fetch('/teste?v=' + v);
+    if (e.key.toLowerCase() === 'c') fetch('/zerar');
+  });
+}
+</script>
